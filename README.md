@@ -46,6 +46,32 @@ Then open http://localhost:8080
 | `scripts/test.sh` | Checks that the page shows 5 apples and both app containers respond |
 | `scripts/down.sh` | Stops everything and deletes the data |
 
+## Cloud deployment (AWS)
+
+Live demo: http://63.186.228.205:8080
+
+```mermaid
+flowchart LR
+  push[Push to main] --> test[GitHub Actions: build and test]
+  test --> tf[Terraform]
+  tf --> ec2[EC2 server running the same containers]
+  user[Browser] -->|port 8080| ec2
+```
+
+Every push to `main` is tested on a clean machine. If the tests pass, Terraform
+replaces the EC2 server, which runs the same `scripts/up.sh`. The IP address stays
+the same, and the site is down for a few minutes during the replacement.
+
+| File | What it does |
+|---|---|
+| `infra/bootstrap.sh` | Run once in AWS CloudShell: state bucket and deploy role |
+| `infra/main.tf` | Server, fixed IP and firewall (only port 8080 is open) |
+| `.github/workflows/ci.yml` | Test, deploy, then test the live site |
+| `.github/workflows/destroy.yml` | Manual button that deletes the server |
+
+GitHub signs in to AWS with OIDC, so no AWS access keys are stored anywhere.
+The cloud part is optional. To run the project you only need `./scripts/up.sh`.
+
 ## Design decisions
 
 - **Two networks:** Nginx cannot reach MongoDB directly. Only the app can.
@@ -57,6 +83,8 @@ Then open http://localhost:8080
 
 - MongoDB runs without a password. It is not published outside Docker, but production would need authentication.
 - Everything runs on one host, so the load balancer protects against a failed app container, not a failed server.
+- The site uses HTTP. Production would need HTTPS and a domain.
+- Deleting and recreating the server resets the data to `db/init.js`.
 
 ## Use of AI
 
