@@ -60,5 +60,4 @@ Then open http://localhost:8080
 
 ## Use of AI
 
-This project was built step by step with the help of Claude (Anthropic).
-Claude wrote most of the code and explained it. I ran and tested every step myself.
+This project was built step by step with the help of Claude.
