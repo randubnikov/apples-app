@@ -18,15 +18,37 @@ services:
     restart: unless-stopped
     environment:
       MONGO_URL: mongodb://mongo:27017
-    ports:
-      - "3000:3000"
+    deploy:
+      replicas: 2
     networks:
+      - frontend
       - backend
     depends_on:
       mongo:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  nginx:
+    image: registry.access.redhat.com/ubi9/nginx-124
+    restart: unless-stopped
+    command: ["nginx", "-g", "daemon off;"]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - frontend
+    depends_on:
+      app:
+        condition: service_healthy
+        restart: true
 
 networks:
+  frontend:
   backend:
 
 volumes:
