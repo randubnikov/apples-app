@@ -1,0 +1,30 @@
+name: Destroy AWS server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  destroy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: aws
+    env:
+      ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/apples-app-deploy
+          aws-region: eu-central-1
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: Delete everything Terraform created
+        working-directory: infra
+        run: |
+          terraform init -backend-config="bucket=apples-app-tfstate-$ACCOUNT"
+          terraform destroy -auto-approve -var "commit=none"

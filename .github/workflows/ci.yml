@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -22,3 +22,39 @@ jobs:
       - name: Clean up
         if: always()
         run: ./scripts/down.sh
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency: aws
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/apples-app-deploy
+          aws-region: eu-central-1
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: Create or replace the server
+        working-directory: infra
+        run: |
+          terraform init -backend-config="bucket=apples-app-tfstate-$ACCOUNT"
+          terraform apply -auto-approve -var "commit=$GITHUB_SHA"
+          echo "URL=$(terraform output -raw url)" >> "$GITHUB_ENV"
+          echo "INSTANCE=$(terraform output -raw instance_id)" >> "$GITHUB_ENV"
+      - name: Wait for the site and test it
+        run: |
+          timeout 900 bash -c 'until curl -fsS --max-time 5 -o /dev/null "$URL"; do sleep 10; done'
+          ./scripts/test.sh "$URL"
+          echo "Live at $URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: Show server log on failure
+        if: failure() && env.INSTANCE != ''
+        run: aws ec2 get-console-output --instance-id "$INSTANCE" --latest --output text | tail -80
