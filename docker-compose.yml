@@ -1,0 +1,33 @@
+services:
+  mongo:
+    image: mongodb/mongodb-community-server:8.0-ubi9
+    restart: unless-stopped
+    volumes:
+      - ./db/init.js:/docker-entrypoint-initdb.d/init.js:ro
+      - mongo-data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "mongodb://mongo:27017/fruitsdb", "--eval", "quit(db.fruits.countDocuments() === 4 ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  app:
+    build: ./app
+    restart: unless-stopped
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+    ports:
+      - "3000:3000"
+    networks:
+      - backend
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+networks:
+  backend:
+
+volumes:
+  mongo-data:
